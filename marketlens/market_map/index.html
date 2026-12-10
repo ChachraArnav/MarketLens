@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market map</title>
+<style>
+/* VOICE: a research terminal you can touch; precise, calm, a little cinematic
+   IDEA: the ETF universe as a constellation, placed by risk and return, wired by correlation
+   PICTURE: full-screen WebGL star map with a time scrubber and a detail card
+   COLOUR/TYPE: MarketLens ink #08090F, violet #9B8AFB, teal #48D5C0; Inter + JetBrains Mono
+   LAYOUT: title top-left, legend under it, detail card right, scrubber bottom */
+:root{color-scheme:dark;--bg:#08090F;--s1:#10121B;--s2:#151826;--line:#23273A;--line2:#353A52;--text:#EEEDF7;--muted:#A6A9C0;--sub:#8084A0;--violet:#9B8AFB;--teal:#48D5C0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:transparent;background:var(--bg);color:var(--text);font:15px/1.5 Inter,system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+<style>
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+#c:active{cursor:grabbing}
+.glow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(900px 500px at 80% -10%,rgba(155,138,251,.14),transparent 60%),radial-gradient(700px 400px at 0% 100%,rgba(72,213,192,.07),transparent 60%)}
+.head{position:absolute;left:18px;top:16px;z-index:2;max-width:min(460px,86vw);pointer-events:none}
+.kick{display:inline-flex;align-items:center;gap:.5rem;font:600 11px "JetBrains Mono",monospace;letter-spacing:.14em;color:var(--violet);padding:.3rem .7rem;border:1px solid rgba(155,138,251,.3);border-radius:999px;background:rgba(155,138,251,.07)}
+.kick::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--violet);box-shadow:0 0 10px var(--violet)}
+h1{margin:.1rem 0 .3rem;font:800 clamp(22px,2.2vw,30px)/1.05 Inter,sans-serif;letter-spacing:-.045em;background:linear-gradient(100deg,#fff 10%,#D9D2FF 55%,#8FE9DA);-webkit-background-clip:text;background-clip:text;color:transparent}
+.head p{margin:0;color:var(--muted);font-size:15px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:14px;font-size:13px;color:var(--muted);pointer-events:auto}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:9px;height:9px;border-radius:50%}
+.lab{font:600 12px "JetBrains Mono",monospace;color:var(--text);padding:2px 7px;border-radius:6px;background:rgba(8,9,15,.6);border:1px solid rgba(255,255,255,.08);white-space:nowrap;pointer-events:none;transform:translateY(-18px);transition:opacity .3s}
+.lab.dim{opacity:.25}
+.axis{font:600 11px "JetBrains Mono",monospace;letter-spacing:.1em;color:var(--sub);white-space:nowrap;pointer-events:none}
+.card{position:absolute;right:14px;top:14px;z-index:2;width:min(330px,88vw);padding:18px 18px 16px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(21,24,38,.92),rgba(16,18,27,.92));backdrop-filter:blur(10px);box-shadow:0 30px 60px -30px rgba(0,0,0,.8);transition:opacity .35s,transform .35s cubic-bezier(.16,1,.3,1)}
+.card.off{opacity:0;transform:translateY(-8px);pointer-events:none}
+.card .t{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.card b{font:700 22px Inter,sans-serif;letter-spacing:-.03em}
+.card .g{font:600 11px "JetBrains Mono",monospace;color:var(--sub);letter-spacing:.08em}
+.card .n{color:var(--muted);margin:2px 0 12px;font-size:14px}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.kv div{background:var(--s2);padding:8px 10px}
+.kv small{display:block;font:600 10px "JetBrains Mono",monospace;color:var(--sub);letter-spacing:.06em}
+.kv strong{font:700 16px Inter,sans-serif;font-variant-numeric:tabular-nums}
+.pos{color:var(--teal)}.neg{color:#E68D9B}
+.spark{display:block;width:100%;height:70px;margin:12px 0 6px}
+.mates{font-size:13px;color:var(--muted)}
+.mates em{font-style:normal;color:var(--text)}
+.close{position:absolute;right:10px;top:8px;width:32px;height:32px;border:0;background:transparent;color:var(--sub);font-size:18px;cursor:pointer;border-radius:8px}
+.close:hover{background:var(--s2);color:var(--text)}
+.bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:2;width:min(760px,92vw);display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(16,18,27,.85);backdrop-filter:blur(10px)}
+.play{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:var(--violet);color:#0b0a1a;font-size:15px;cursor:pointer;display:grid;place-items:center;box-shadow:0 0 22px rgba(155,138,251,.45)}
+.bar input{flex:1;accent-color:var(--violet)}
+.when{flex:none;font:600 13px "JetBrains Mono",monospace;color:var(--text);min-width:9.5em;text-align:right}
+.hint{position:absolute;left:50%;bottom:80px;transform:translateX(-50%);z-index:2;font-size:13px;color:var(--sub);white-space:nowrap}
+.src{position:absolute;left:18px;bottom:20px;z-index:1;font-size:12px;color:var(--sub);max-width:22ch}
+@media(max-width:900px){.src{display:none}.card{top:auto;bottom:80px}.hint{display:none}.head p{display:none}}
+.wrap{position:relative;height:100vh;border-radius:16px;overflow:hidden;background:#08090F}
+.open{margin-top:12px;width:100%;min-height:40px;border-radius:10px;border:1px solid rgba(155,138,251,.45);background:rgba(155,138,251,.14);color:#F1EDFF;font:600 14px Inter,sans-serif;cursor:pointer}
+.open:hover{background:rgba(155,138,251,.24)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+</style>
+<div class="wrap" id="wrap"><canvas id="c" aria-label="3D map of ETFs by risk and one-year return"></canvas>
+<div class="glow"></div>
+<header class="head">
+  <h1>The market, mapped.</h1>
+  <p>Thirteen ETFs placed by how much they swing and what they returned over the past year. Lines join funds that move together.</p>
+  <div class="legend" id="legend"></div>
+</header>
+<aside class="card off" id="card" aria-live="polite"></aside>
+<p class="hint" id="hint">Drag to orbit · scroll to zoom · click a fund</p>
+<div class="bar"><button class="play" id="play" aria-label="Play the replay">▶</button><input id="t" type="range" min="0" max="0" value="0" aria-label="Month"><span class="when" id="when"></span></div>
+<p class="src" id="src"></p>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+{
+// Streamlit component protocol, without the npm package.
+const send=(type,extra={})=>parent.postMessage({isStreamlitMessage:true,type,...extra},'*');
+const D=await new Promise(res=>{addEventListener('message',e=>{if(e.data&&e.data.type==='streamlit:render')res(e.data.args.data);});send('streamlit:componentReady',{apiVersion:1});});
+send('streamlit:setFrameHeight',{height:Math.max(560,Math.min(720,Math.round(innerWidth*0.52)))});
+const T=D.tickers;
+document.getElementById('src').textContent=`Daily prices ${D.start} to ${D.end} (Yahoo Finance). Historical data, not advice.`;
+const GROUP_COL={"US equity":"#9B8AFB","Canadian equity":"#48D5C0","Global equity":"#79A9F1","Sector":"#E9B976","Gold":"#F2D17A","Bonds":"#E68D9B"};
+const LANE={"Bonds":-1.2,"Gold":-0.7,"Canadian equity":-0.2,"US equity":0.3,"Global equity":0.8,"Sector":1.3};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const legend=document.getElementById('legend');
+legend.innerHTML=Object.entries(GROUP_COL).map(([g,c])=>`<span><i style="background:${c};box-shadow:0 0 8px ${c}"></i>${esc(g)}</span>`).join('');
+
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene(); scene.background=new THREE.Color('#08090F'); scene.fog=new THREE.FogExp2('#08090F',.045);
+const camera=new THREE.PerspectiveCamera(42,1,.1,100); camera.position.set(1.5,2.6,12.5);
+const labels=new CSS2DRenderer(); labels.domElement.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:1'; document.getElementById('wrap').appendChild(labels.domElement);
+const controls=new OrbitControls(camera,canvas); controls.enableDamping=true; controls.dampingFactor=.06; controls.minDistance=5; controls.maxDistance=20; controls.autoRotate=!reduce; controls.autoRotateSpeed=.35; controls.target.set(.4,.6,0);
+
+// Space: x = volatility, y = trailing one-year return, z = asset group lane.
+const X=v=>(v-18)/4.2, Y=r=>r/22, Z=g=>LANE[g]*1.4;
+// Floor grid and axes.
+const grid=new THREE.GridHelper(16,32,'#2a2e48','#15182a'); grid.position.y=Y(-35); scene.add(grid);
+const zero=new THREE.Mesh(new THREE.PlaneGeometry(16,9),new THREE.MeshBasicMaterial({color:'#9B8AFB',transparent:true,opacity:.025,side:THREE.DoubleSide,depthWrite:false}));zero.rotation.x=-Math.PI/2;zero.position.y=0;scene.add(zero);
+const ax=(text,pos)=>{const d=document.createElement('div');d.className='axis';d.textContent=text;const o=new CSS2DObject(d);o.position.copy(pos);scene.add(o);};
+ax('MORE RISK →',new THREE.Vector3(X(36),Y(-35),Z('Sector')+1.4));ax('← STEADIER',new THREE.Vector3(X(5),Y(-35),Z('Sector')+1.4));
+ax('0% RETURN',new THREE.Vector3(X(2),0,-2.6));ax('+40%',new THREE.Vector3(X(2),Y(40),-2.6));ax('−30%',new THREE.Vector3(X(2),Y(-30),-2.6));
+[80,40,-20].forEach(v=>{const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-8,Y(v),-2.4),new THREE.Vector3(8,Y(v),-2.4)]),new THREE.LineBasicMaterial({color:'#23273A'}));scene.add(l);});
+
+// Funds.
+const nodes={};
+const sphere=new THREE.SphereGeometry(1,32,24);
+T.forEach(t=>{
+  const [name,group]=D.names[t]; const col=new THREE.Color(GROUP_COL[group]);
+  const core=new THREE.Mesh(sphere,new THREE.MeshBasicMaterial({color:col.clone().multiplyScalar(1.6)}));
+  const halo=new THREE.Mesh(sphere,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.12,depthWrite:false}));
+  const g=new THREE.Group(); g.add(core,halo); scene.add(g);
+  const r=.11+Math.sqrt(Math.max(D.stats[t].total,1))/90; core.scale.setScalar(r); halo.scale.setScalar(r*1.9);
+  // Stem down to the floor, so height reads as return.
+  const stem=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:col,transparent:true,opacity:.22}));scene.add(stem);
+  const trailN=14, trailPos=new Float32Array(trailN*3); const trailGeo=new THREE.BufferGeometry(); trailGeo.setAttribute('position',new THREE.BufferAttribute(trailPos,3));
+  const trail=new THREE.Line(trailGeo,new THREE.LineBasicMaterial({color:col,transparent:true,opacity:.35})); scene.add(trail);
+  const el=document.createElement('div');el.className='lab';el.textContent=t.replace('.TO','');const lab=new CSS2DObject(el);g.add(lab);
+  core.userData.t=t; halo.userData.t=t;
+  nodes[t]={g,core,halo,stem,trail,trailPos,history:[],el,col,group,base:r,pos:new THREE.Vector3(),target:new THREE.Vector3()};
+});
+
+// Correlation links: pairs that move together most.
+const pairs=[];
+for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++){const c=D.corr[T[i]][T[j]];if(c>=.72)pairs.push([T[i],T[j],c]);}
+const linkGeo=new THREE.BufferGeometry(); const linkPos=new Float32Array(pairs.length*6), linkCol=new Float32Array(pairs.length*6);
+linkGeo.setAttribute('position',new THREE.BufferAttribute(linkPos,3)); linkGeo.setAttribute('color',new THREE.BufferAttribute(linkCol,3));
+const links=new THREE.LineSegments(linkGeo,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false})); scene.add(links);
+
+// Starfield, for depth.
+{const n=900,p=new Float32Array(n*3);for(let i=0;i<n;i++){const r=18+Math.random()*20,a=Math.random()*Math.PI*2,b=Math.acos(2*Math.random()-1);p.set([r*Math.sin(b)*Math.cos(a),r*Math.cos(b),r*Math.sin(b)*Math.sin(a)],i*3);}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:'#6c6a9a',size:.05,transparent:true,opacity:.7})));}
+
+const composer=new EffectComposer(renderer); composer.addPass(new RenderPass(scene,camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(1,1),.8,.4,.45)); composer.addPass(new OutputPass());
+
+// Timeline: one frame per month of trailing one-year return and volatility.
+const F=D.frames, slider=document.getElementById('t'), when=document.getElementById('when'), play=document.getElementById('play');
+slider.max=F.length-1; slider.value=F.length-1;
+let ft=F.length-1, playing=false;
+const fmtMonth=d=>new Date(d+'-15').toLocaleDateString('en-CA',{month:'short',year:'numeric'});
+function setTargets(f){const fr=F[f];T.forEach(t=>{const [ret,vol]=fr.p[t];nodes[t].target.set(X(vol),Y(ret),Z(nodes[t].group));});when.textContent='Year to '+fmtMonth(fr.d);}
+setTargets(F.length-1); T.forEach(t=>nodes[t].pos.copy(nodes[t].target));
+slider.addEventListener('input',()=>{playing=false;play.textContent='▶';ft=+slider.value;setTargets(ft);});
+play.addEventListener('click',()=>{playing=!playing;play.textContent=playing?'❚❚':'▶';play.setAttribute('aria-label',playing?'Pause the replay':'Play the replay');if(playing&&ft>=F.length-1){ft=0;T.forEach(t=>nodes[t].history=[]);}});
+
+// Picking.
+const ray=new THREE.Raycaster(), mouse=new THREE.Vector2(); let hover=null, selected=null, downAt=null;
+canvas.addEventListener('pointermove',e=>{const r=canvas.getBoundingClientRect();mouse.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);});
+canvas.addEventListener('pointerdown',e=>{downAt=[e.clientX,e.clientY];controls.autoRotate=false;document.getElementById('hint').style.opacity=0;});
+canvas.addEventListener('pointerup',e=>{if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>5)return;select(hover);});
+const card=document.getElementById('card');
+function spark(t){const v=D.growth[t],W=300,H=70,mn=Math.min(...v),mx=Math.max(...v);const pts=v.map((y,i)=>`${(i/(v.length-1)*W).toFixed(1)},${(H-4-(y-mn)/(mx-mn||1)*(H-8)).toFixed(1)}`).join(' ');
+  const base=(H-4-(100-mn)/(mx-mn||1)*(H-8)).toFixed(1);const c=GROUP_COL[D.names[t][1]];
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="#353A52" stroke-dasharray="3 4"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="2"/></svg>`;}
+function select(t){
+  selected=t;
+  if(!t){card.classList.add('off');return;}
+  const [name,group]=D.names[t],s=D.stats[t];
+  const others=T.filter(x=>x!==t).sort((a,b)=>D.corr[t][b]-D.corr[t][a]);
+  const sign=v=>v>0?'+':'';
+  card.innerHTML=`<button class="close" aria-label="Close">×</button><div class="t"><b>${esc(t.replace('.TO',''))}</b><span class="g">${esc(group.toUpperCase())}</span></div><p class="n">${esc(name)}</p>
+   <div class="kv"><div><small>PER YEAR</small><strong class="${s.cagr>=0?'pos':'neg'}">${sign(s.cagr)}${s.cagr}%</strong></div><div><small>SWING</small><strong>${s.vol}%</strong></div><div><small>WORST DROP</small><strong class="neg">${s.dd}%</strong></div></div>
+   ${spark(t)}<p class="mates" style="margin:0 0 4px">$100 in ${esc(D.start)} → <em>$${(100+s.total).toFixed(0)}</em> by ${esc(D.end)}</p>
+   <p class="mates" style="margin:0 0 2px">Moves most with <em>${others.slice(0,2).map(x=>x.replace('.TO','')).join(', ')}</em>. Least with <em>${others.slice(-2).reverse().map(x=>x.replace('.TO','')).join(', ')}</em>.</p><button class="open" type="button">Show ${esc(t.replace('.TO',''))} in the chart below</button>`;
+  card.classList.remove('off'); card.querySelector('.close').onclick=()=>select(null); card.querySelector('.open').onclick=()=>send('streamlit:setComponentValue',{value:{ticker:t,at:Date.now()},dataType:'json'});
+}
+addEventListener('keydown',e=>{if(e.key==='Escape')select(null);});
+
+function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);composer.setSize(w,h);labels.setSize(w,h);camera.aspect=w/h;camera.fov=w<h?62:42;camera.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(canvas);resize();
+
+let last=performance.now(), acc=0;
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000); last=now;
+  if(playing){acc+=dt;if(acc>.33){acc=0;ft=Math.min(F.length-1,ft+1);slider.value=ft;setTargets(ft);if(ft>=F.length-1){playing=false;play.textContent='▶';}}}
+  ray.setFromCamera(mouse,camera);
+  const hit=ray.intersectObjects(T.map(t=>nodes[t].halo))[0]; hover=hit?hit.object.userData.t:null; canvas.style.cursor=hover?'pointer':'';
+  const focus=selected||hover;
+  T.forEach(t=>{const n=nodes[t];
+    n.pos.lerp(n.target,reduce?1:1-Math.pow(.02,dt));
+    n.g.position.copy(n.pos);
+    const on=!focus||focus===t||D.corr[focus][t]>=.72;
+    const pulse=reduce?1:1+.06*Math.sin(now/600+t.length);
+    n.core.scale.setScalar(n.base*(focus===t?1.5:1)*pulse); n.halo.material.opacity=on?.1:.02; n.core.material.color.copy(n.col).multiplyScalar(on?1.45:.3); n.el.classList.toggle('dim',!on);
+    n.stem.geometry.attributes.position.setXYZ(0,n.pos.x,n.pos.y,n.pos.z); n.stem.geometry.attributes.position.setXYZ(1,n.pos.x,Y(-35),n.pos.z); n.stem.geometry.attributes.position.needsUpdate=true;
+    if(playing){n.history.push(n.pos.clone());if(n.history.length>14)n.history.shift();}
+    const h=n.history.length?n.history:[n.pos]; for(let i=0;i<14;i++){const p=h[Math.max(0,h.length-14+i)]||n.pos;n.trailPos.set([p.x,p.y,p.z],i*3);} n.trail.geometry.attributes.position.needsUpdate=true; n.trail.material.opacity=playing?.35:.12;
+  });
+  pairs.forEach(([a,b,c],i)=>{const A=nodes[a].pos,B=nodes[b].pos;linkPos.set([A.x,A.y,A.z,B.x,B.y,B.z],i*6);
+    const lit=!focus||focus===a||focus===b; const k=lit?(c-.6)*2.2:.04; const col=new THREE.Color('#9B8AFB').lerp(new THREE.Color('#48D5C0'),(c-.72)/.25);
+    linkCol.set([col.r*k,col.g*k,col.b*k,col.r*k,col.g*k,col.b*k],i*6);});
+  linkGeo.attributes.position.needsUpdate=true; linkGeo.attributes.color.needsUpdate=true;
+  controls.update(); composer.render(); labels.render(scene,camera);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

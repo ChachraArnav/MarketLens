@@ -74,7 +74,7 @@ Before every build, `data.validate` also rejects non-positive prices, duplicate 
 
 | Page | What it shows |
 | --- | --- |
-| Overview | Price history, total return, annualized volatility, max drawdown and downside-event frequency per ETF |
+| Overview | A 3D market map (three.js) placing every ETF by trailing one-year return and volatility, linked by return correlation, with a month-by-month replay since 2022 and a card per fund; then price history, total return, annualized volatility, max drawdown and downside-event frequency per ETF |
 | Data Quality | Collection summary, automated checks, and the TMX cross-check with dividend reconciliation |
 | ETF Explorer | Growth of $100 for up to six ETFs over their shared history |
 | Portfolio | Buy-and-hold simulator with weights and a benchmark |
@@ -131,6 +131,8 @@ marketlens/
   evaluate.py              Validation comparison, threshold sweep, single 2026 test
   crosscheck.py            Yahoo vs TMX Money price cross-check
   analytics.py             Returns, volatility, drawdown, buy-and-hold portfolios
+  marketmap.py             Data for the 3D market map (stats, correlations, monthly frames)
+  market_map/              The map itself: a static three.js page used as a Streamlit component
   __main__.py              Command line: python -m marketlens ...
 tests/                     pytest suite
 data/raw/                  One CSV per ETF from Yahoo Finance

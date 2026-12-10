@@ -7,8 +7,9 @@ import plotly.graph_objects as go
 import streamlit as st
 from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
 
-from marketlens import analytics, config
+from marketlens import analytics, config, marketmap
 from marketlens import data as ml_data
+from marketlens.market_map import market_map
 
 # Page configuration
 st.set_page_config(
@@ -212,6 +213,11 @@ def load_crosscheck() -> dict | None:
     return json.loads(path.read_text()) if path.exists() else None
 
 
+@st.cache_data(show_spinner=False)
+def map_data(prices: pd.DataFrame) -> dict:
+    return marketmap.build(prices)
+
+
 def data_checks(prices: pd.DataFrame) -> list[str]:
     return ml_data.validate(prices)
 
@@ -274,8 +280,12 @@ if page == "Overview":
     with title_col:
         hero("ETF INTELLIGENCE", "Market Overview",
              "Historical performance and downside risk across 13 Canadian-listed ETFs.")
+    # A fund picked on the market map arrives on the next run, before the picker is drawn.
+    if "map_pick" in st.session_state:
+        st.session_state.overview_etf = st.session_state.pop("map_pick")
+    st.session_state.setdefault("overview_etf", "XEQT.TO")
     with picker_col:
-        selected = st.selectbox("ETF", tickers_all, index=tickers_all.index("XEQT.TO"))
+        selected = st.selectbox("ETF", tickers_all, key="overview_etf")
 
     # Universe strip: facts about the whole dataset, computed from the saved prices.
     universe = analytics.summary_table(prices_all)
@@ -294,6 +304,13 @@ if page == "Overview":
         '</div>',
         unsafe_allow_html=True,
     )
+
+    section("THE MARKET, MAPPED")
+    picked = market_map(map_data(prices_all), key="overview_map")
+    if picked and picked.get("at") != st.session_state.get("map_pick_at"):
+        st.session_state.map_pick_at = picked["at"]
+        st.session_state.map_pick = picked["ticker"]
+        st.rerun()
 
     etf_data = prices_all[prices_all["Ticker"] == selected].sort_values("Date").copy()
     risk_data = data[data["Ticker"] == selected]
